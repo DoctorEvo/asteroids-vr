@@ -207,13 +207,13 @@
     <h2>QUEST CONTROLLERS</h2>
     <div><b>Right trigger</b> shoot</div>
     <div><b>Left trigger</b> ventral thrust — lifts the ship along its own up, like a lander. Pitch the nose down and thrust to move forward.</div>
-    <div><b>Hold grip + twist / tilt right controller</b> commands roll, pitch &amp; yaw rate, with pitch inverted — tilt the controller forward to pitch the nose up, pull it back to pitch down. The further you tilt from where you grabbed, the faster it turns. Return to neutral or release the grip and rotation stops dead (reaction wheels, no rotational inertia).</div>
+    <div><b>Hold grip + twist / tilt right controller</b> commands roll, pitch &amp; yaw rate about the ship's own axes — tilt the controller forward to pitch the nose down, pull it back to pitch up. The further you tilt from where you grabbed, the faster it turns. Return to neutral or release the grip and rotation stops dead (reaction wheels, no rotational inertia).</div>
     <div><b>Left stick</b> forward / reverse / strafe thrusters</div>
     <div><b>A / X</b> RCS brake &nbsp; <b>B / Y</b> hyperspace</div>
     <div><b>Exit VR</b> point either controller at the red EXIT VR button, top-right of the cockpit, and pull that trigger. That's the reliable way out — the Quest Meta button should also open the system overlay, but don't count on it.</div>
     <h2 class="kb">KEYBOARD &amp; MOUSE</h2>
     <div class="kb"><b>W / ↑</b> ventral thrust &nbsp; <b>S / ↓</b> reverse thrust</div>
-    <div class="kb"><b>Drag mouse</b> or <b>A D ← →</b> steer (drag pitch inverted) &nbsp; <b>Q / E</b> roll</div>
+    <div class="kb"><b>Drag mouse</b> or <b>A D ← →</b> steer &nbsp; <b>Q / E</b> roll</div>
     <div class="kb"><b>Space / click</b> shoot &nbsp; <b>H</b> hyperspace &nbsp; <b>P</b> pause</div>
     <div><b>Touch</b> drag to steer, hold THRUST / FIRE</div>
   </div>
@@ -544,7 +544,7 @@ function drawVrMenu() {
        'Pull either trigger to fly again']
     : ['Right trigger — shoot · Left trigger — ventral thrust',
        'Left stick — forward / reverse / strafe thrusters',
-       'Hold grip + tilt / twist right controller — turn rate (pitch inverted)',
+       'Hold grip + tilt / twist right controller — turn rate',
        'EXIT VR button is top-right — point + pull trigger',
        'Pull either trigger to launch'];
   lines.forEach(function (s, i) { g.fillText(s, W / 2, 232 + i * 62); });
@@ -949,7 +949,7 @@ window.addEventListener('pointerup', function () { dragging = false; mouseFire =
 window.addEventListener('pointermove', function (e) {
   if (!dragging || e.pointerType === 'touch') return;
   dragSteer.yaw = THREE.MathUtils.clamp(-(e.clientX - lastPX) * 0.14, -2.2, 2.2);
-  dragSteer.pitch = THREE.MathUtils.clamp((e.clientY - lastPY) * 0.14, -2.2, 2.2);  // pitch inverted
+  dragSteer.pitch = THREE.MathUtils.clamp(-(e.clientY - lastPY) * 0.14, -2.2, 2.2);
   lastPX = e.clientX; lastPY = e.clientY;
 });
 
@@ -967,7 +967,7 @@ renderer.domElement.addEventListener('touchmove', function (e) {
     var t = e.changedTouches[i];
     if (t.identifier !== touchSteerId) continue;
     dragSteer.yaw = THREE.MathUtils.clamp(-(t.clientX - touchLast.x) * 0.16, -2.4, 2.4);
-    dragSteer.pitch = THREE.MathUtils.clamp((t.clientY - touchLast.y) * 0.16, -2.4, 2.4);  // pitch inverted
+    dragSteer.pitch = THREE.MathUtils.clamp(-(t.clientY - touchLast.y) * 0.16, -2.4, 2.4);
     touchLast.x = t.clientX; touchLast.y = t.clientY;
   }
   e.preventDefault();
@@ -1035,7 +1035,7 @@ for (var ci = 0; ci < 2; ci++) {
 var clutch = {
   active: false,
   ctrlStart: new THREE.Quaternion(),
-  rateAxis: new THREE.Vector3(0, 1, 0),   // world/reference-frame axis
+  rateAxis: new THREE.Vector3(0, 1, 0),   // ship-local (body) axis: x pitch, y yaw, z roll
   rate: 0                                  // rad/s commanded
 };
 var RATE_GAIN = 2.7;        // rad/s of ship rotation per radian of tilt
@@ -1058,11 +1058,16 @@ function updateClutch(rightCtrl, gripHeld) {
   var angle = 2 * Math.acos(THREE.MathUtils.clamp(delta.w, -1, 1));
   var s = Math.sqrt(Math.max(0, 1 - delta.w * delta.w));
   if (s < 0.0001 || angle < RATE_DEADZONE) return;
-  /* Pitch is inverted: flip the fore/aft (x) component of the commanded
-     axis, leaving yaw (y) and roll (z) exactly as they were. Tilting the
-     controller forward now pitches the nose up, pulling it back pitches
-     the nose down. */
-  clutch.rateAxis.set(-delta.x / s, delta.y / s, delta.z / s);
+  /* delta's axis is measured in the XR reference (room) frame, whose axes
+     line up with the cockpit as the pilot perceives it: fore/aft tilt is
+     rotation about x, side-to-side about y, twist about z. Those
+     components are taken as commands about the SHIP's own axes — x is the
+     ship's lateral (pitch) axis, y its up (yaw) axis, z its fore-aft
+     (roll) axis — and applied ship-locally in rotateShip, never about
+     world axes. So the same controller tilt always pitches the nose the
+     same way relative to the cockpit, no matter how the ship is already
+     oriented: tilt forward pitches the nose down, pull back pitches up. */
+  clutch.rateAxis.set(delta.x / s, delta.y / s, delta.z / s);
   clutch.rate = Math.min(RATE_MAX, (angle - RATE_DEADZONE) * RATE_GAIN);
 }
 
@@ -1309,10 +1314,21 @@ vrBtn.addEventListener('click', function () {
 });
 
 /* ============================== gameplay update ============================== */
+/* All steering — VR clutch, mouse/touch drag, keyboard — funnels through
+   here. yaw/pitch/roll are rates (rad/s) about the ship's OWN axes:
+   pitch about its local x (lateral, + = nose up), yaw about its local y
+   (up, + = nose left), roll about its local z (fore-aft, + = roll left).
+   They are combined into one body-frame angular velocity and applied by
+   POST-multiplying the ship quaternion (ship.quat * delta), which is what
+   expresses the delta in the ship's local frame. Pre-multiplying instead
+   would rotate about global/world axes, so after the ship rolled or
+   pitched, a "pitch" command would come out as yaw or roll — the bug
+   this replaces. */
 function rotateShip(yaw, pitch, roll, dt) {
-  if (yaw) ship.quat.multiply(_q1.setFromAxisAngle(_v1.set(0, 1, 0), yaw * dt));
-  if (pitch) ship.quat.multiply(_q1.setFromAxisAngle(_v1.set(1, 0, 0), pitch * dt));
-  if (roll) ship.quat.multiply(_q1.setFromAxisAngle(_v1.set(0, 0, 1), roll * dt));
+  var rate = Math.sqrt(yaw * yaw + pitch * pitch + roll * roll);
+  if (!rate || !dt) return;
+  _v1.set(pitch / rate, yaw / rate, roll / rate);
+  ship.quat.multiply(_q1.setFromAxisAngle(_v1, rate * dt));
   ship.quat.normalize();
 }
 
@@ -1456,9 +1472,11 @@ function update(dt) {
   if (presenting) {
     updateClutch(vr.rightCtrl, vr.grip);
     if (clutch.active && clutch.rate > 0) {
-      // premultiply: rotation about the commanded axis in world axes
-      ship.quat.premultiply(_q1.setFromAxisAngle(clutch.rateAxis, clutch.rate * dt));
-      ship.quat.normalize();
+      // ship-local: rateAxis components are pitch (x), yaw (y), roll (z)
+      // about the ship's own axes, integrated by rotateShip
+      rotateShip(clutch.rateAxis.y * clutch.rate,
+                 clutch.rateAxis.x * clutch.rate,
+                 clutch.rateAxis.z * clutch.rate, dt);
     }
   } else {
     var yaw = dragSteer.yaw, pitch = dragSteer.pitch, roll = 0;

@@ -207,13 +207,13 @@
     <h2>QUEST CONTROLLERS</h2>
     <div><b>Right trigger</b> shoot</div>
     <div><b>Left trigger</b> ventral thrust — lifts the ship along its own up, like a lander. Pitch the nose down and thrust to move forward.</div>
-    <div><b>Hold grip + twist / tilt right controller</b> commands roll, pitch &amp; yaw rate — the further you tilt from where you grabbed, the faster it turns. Return to neutral or release the grip and rotation stops dead (reaction wheels, no rotational inertia).</div>
+    <div><b>Hold grip + twist / tilt right controller</b> commands roll, pitch &amp; yaw rate, with pitch inverted — tilt the controller forward to pitch the nose up, pull it back to pitch down. The further you tilt from where you grabbed, the faster it turns. Return to neutral or release the grip and rotation stops dead (reaction wheels, no rotational inertia).</div>
     <div><b>Left stick</b> forward / reverse / strafe thrusters</div>
     <div><b>A / X</b> RCS brake &nbsp; <b>B / Y</b> hyperspace</div>
     <div><b>Exit VR</b> point either controller at the red EXIT VR button, top-right of the cockpit, and pull that trigger. That's the reliable way out — the Quest Meta button should also open the system overlay, but don't count on it.</div>
     <h2 class="kb">KEYBOARD &amp; MOUSE</h2>
     <div class="kb"><b>W / ↑</b> ventral thrust &nbsp; <b>S / ↓</b> reverse thrust</div>
-    <div class="kb"><b>Drag mouse</b> or <b>A D ← →</b> steer &nbsp; <b>Q / E</b> roll</div>
+    <div class="kb"><b>Drag mouse</b> or <b>A D ← →</b> steer (drag pitch inverted) &nbsp; <b>Q / E</b> roll</div>
     <div class="kb"><b>Space / click</b> shoot &nbsp; <b>H</b> hyperspace &nbsp; <b>P</b> pause</div>
     <div><b>Touch</b> drag to steer, hold THRUST / FIRE</div>
   </div>
@@ -478,9 +478,24 @@ function exitButtonHover() {
   }
   return null;
 }
+var vrExitPending = false;
 function exitVR() {
   var session = renderer.xr.getSession();
-  if (session) session.end();
+  if (!session || vrExitPending) return;
+  vrExitPending = true;
+  /* End the session only after the current XR frame callback returns.
+     three.js reads frame.detectedPlanes right after our tick callback;
+     calling session.end() synchronously inside the callback invalidates
+     that frame first, and the read throws InvalidStateError. Deferring
+     to a timer lets the frame finish cleanly, then ends the session.
+     We never store the XRFrame ourselves, so nothing here can touch it
+     after its callback. */
+  setTimeout(function () {
+    vrExitPending = false;
+    if (renderer.xr.getSession() !== session) return;  // already ended
+    var p = session.end();
+    if (p && p.catch) p.catch(function () { /* already ending */ });
+  }, 0);
 }
 
 var vrMenu = makeTextPanel(2.5, 1.45);
@@ -529,7 +544,7 @@ function drawVrMenu() {
        'Pull either trigger to fly again']
     : ['Right trigger — shoot · Left trigger — ventral thrust',
        'Left stick — forward / reverse / strafe thrusters',
-       'Hold grip + tilt / twist right controller — turn rate',
+       'Hold grip + tilt / twist right controller — turn rate (pitch inverted)',
        'EXIT VR button is top-right — point + pull trigger',
        'Pull either trigger to launch'];
   lines.forEach(function (s, i) { g.fillText(s, W / 2, 232 + i * 62); });
@@ -934,7 +949,7 @@ window.addEventListener('pointerup', function () { dragging = false; mouseFire =
 window.addEventListener('pointermove', function (e) {
   if (!dragging || e.pointerType === 'touch') return;
   dragSteer.yaw = THREE.MathUtils.clamp(-(e.clientX - lastPX) * 0.14, -2.2, 2.2);
-  dragSteer.pitch = THREE.MathUtils.clamp(-(e.clientY - lastPY) * 0.14, -2.2, 2.2);
+  dragSteer.pitch = THREE.MathUtils.clamp((e.clientY - lastPY) * 0.14, -2.2, 2.2);  // pitch inverted
   lastPX = e.clientX; lastPY = e.clientY;
 });
 
@@ -952,7 +967,7 @@ renderer.domElement.addEventListener('touchmove', function (e) {
     var t = e.changedTouches[i];
     if (t.identifier !== touchSteerId) continue;
     dragSteer.yaw = THREE.MathUtils.clamp(-(t.clientX - touchLast.x) * 0.16, -2.4, 2.4);
-    dragSteer.pitch = THREE.MathUtils.clamp(-(t.clientY - touchLast.y) * 0.16, -2.4, 2.4);
+    dragSteer.pitch = THREE.MathUtils.clamp((t.clientY - touchLast.y) * 0.16, -2.4, 2.4);  // pitch inverted
     touchLast.x = t.clientX; touchLast.y = t.clientY;
   }
   e.preventDefault();
@@ -1043,7 +1058,11 @@ function updateClutch(rightCtrl, gripHeld) {
   var angle = 2 * Math.acos(THREE.MathUtils.clamp(delta.w, -1, 1));
   var s = Math.sqrt(Math.max(0, 1 - delta.w * delta.w));
   if (s < 0.0001 || angle < RATE_DEADZONE) return;
-  clutch.rateAxis.set(delta.x / s, delta.y / s, delta.z / s);
+  /* Pitch is inverted: flip the fore/aft (x) component of the commanded
+     axis, leaving yaw (y) and roll (z) exactly as they were. Tilting the
+     controller forward now pitches the nose up, pulling it back pitches
+     the nose down. */
+  clutch.rateAxis.set(-delta.x / s, delta.y / s, delta.z / s);
   clutch.rate = Math.min(RATE_MAX, (angle - RATE_DEADZONE) * RATE_GAIN);
 }
 
@@ -1262,6 +1281,7 @@ vrBtn.addEventListener('click', function () {
   }).then(function (session) {
     renderer.xr.setSession(session);
     session.addEventListener('end', function () {
+      vrExitPending = false;
       vrMenu.mesh.visible = false;
       msgPanel.mesh.visible = false;
       exitBtn.mesh.visible = false;

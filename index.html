@@ -218,6 +218,7 @@
     <div><b>Touch</b> drag to steer, hold THRUST / FIRE</div>
   </div>
   <p class="fineprint">Big rocks split into medium, medium into small. Extra ship every 10,000.
+  Shots carry your ship's velocity with them, so lead your target when you're moving across your aim.
   On the Quest, open this page's published link in the Quest Browser, then tap ENTER VR.</p>
 </div>
 
@@ -730,11 +731,22 @@ function spawnSaucer() {
 var bulletGeo = new THREE.SphereGeometry(0.16, 8, 8);
 var bulletMat = new THREE.MeshBasicMaterial({ color: 0xbdf4ff });
 var enemyBulletMat = new THREE.MeshBasicMaterial({ color: 0xff7a5c });
-function fireBullet(origin, dir, speed, enemy) {
+function fireBullet(origin, dir, speed, enemy, shooterVel) {
+  /* Full velocity inheritance, as in the original arcade game: the
+     bullet's world velocity is muzzle velocity PLUS the shooter's
+     whole velocity vector. Fire while strafing and the shot drifts
+     sideways with you; fire ahead while charging forward and it
+     leaves that much faster; fire back over your shoulder while
+     retreating and it barely makes headway. */
+  var vel = dir.clone().multiplyScalar(speed);
+  if (shooterVel) vel.add(shooterVel);
   var mesh = new THREE.Mesh(bulletGeo, enemy ? enemyBulletMat : bulletMat);
   mesh.scale.set(1, 1, 4.2);
   mesh.position.copy(origin);
-  mesh.lookAt(origin.clone().add(dir));
+  /* Point the tracer along its actual flight path, not just where
+     the cannon was aimed — with inherited velocity those differ
+     whenever the ship is moving across its own nose. */
+  mesh.lookAt(origin.clone().add(vel.lengthSq() > 0.01 ? vel : dir));
   var glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: softDot,
     color: enemy ? 0xff7a5c : 0x46e8ff, transparent: true, opacity: 0.85,
     depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -742,7 +754,7 @@ function fireBullet(origin, dir, speed, enemy) {
   mesh.add(glow);
   scene.add(mesh);
   (enemy ? enemyBullets : bullets).push({
-    mesh: mesh, vel: dir.clone().multiplyScalar(speed).addScaledVector(ship.vel, enemy ? 0 : 0.55),
+    mesh: mesh, vel: vel,
     life: enemy ? 4.5 : 1.6
   });
 }
@@ -1337,7 +1349,7 @@ function shoot() {
   var tip = cannonTips[game.cannonSide];
   var origin = tip.local.clone().applyQuaternion(ship.quat).add(ship.pos);
   var dir = new THREE.Vector3(0, 0, -1).applyQuaternion(ship.quat);
-  fireBullet(origin, dir, 150, false);
+  fireBullet(origin, dir, 150, false, ship.vel);
   tip.flash.material.opacity = 0.95;
   sfx.shoot();
 }

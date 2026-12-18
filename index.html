@@ -28,6 +28,9 @@
     text-shadow:0 0 8px rgba(70,232,255,.55), 0 1px 2px #000;
   }
   body:not(.playing) #hud { display:none; }
+  /* Concept F: no instruments. Score/lives flash briefly on change only. */
+  #hud .hud-label, #hud .hud-value, #hud .hud-sub, #livesRow { display:none; }
+  #thrustMeter { display:none !important; }
   body.playing #hudBtns { pointer-events:auto; }
   .hud-block { min-width:110px; }
   .hud-block.right { text-align:right; }
@@ -221,7 +224,7 @@
   </div>
   <p class="fineprint">Big rocks split into medium, medium into small. Extra ship every 10,000.
   Shots carry your ship's velocity with them, so lead your target when you're moving across your aim.
-  On the Quest, open this page's published link in the Quest Browser, then tap ENTER VR.</p>
+  No instruments, no horizon, no edge to the arena. Score flashes when it changes, then fades. On the Quest, open this page in the Quest Browser, then tap ENTER VR.</p>
 </div>
 
 <div id="err"></div>
@@ -302,51 +305,6 @@ var softDot = makeSpriteTexture('rgba(255,255,255,1)', 'rgba(255,255,255,0.35)')
   sky.add(new THREE.Points(geo, mat));
 })();
 
-(function buildNebulae() {
-  var hues = [
-    ['rgba(64,180,255,0.55)', 'rgba(20,60,160,0.18)'],
-    ['rgba(190,90,255,0.42)', 'rgba(70,20,140,0.15)'],
-    ['rgba(255,140,80,0.36)', 'rgba(140,50,20,0.12)'],
-    ['rgba(70,255,210,0.34)', 'rgba(10,110,90,0.12)']
-  ];
-  for (var i = 0; i < 9; i++) {
-    var h = hues[i % hues.length];
-    var m = new THREE.SpriteMaterial({ map: makeSpriteTexture(h[0], h[1]),
-      transparent: true, opacity: 0.62, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
-    var s = new THREE.Sprite(m);
-    s.position.copy(new THREE.Vector3().randomDirection().multiplyScalar(1250));
-    var sc = 650 + Math.random() * 800;
-    s.scale.set(sc, sc * (0.55 + Math.random() * 0.5), 1);
-    sky.add(s);
-  }
-  // distant banded planet
-  var pc = document.createElement('canvas'); pc.width = 256; pc.height = 128;
-  var pg = pc.getContext('2d');
-  var bands = ['#8fb7d9','#c8d9e8','#7fa3c4','#e3d9c2','#93b4d2','#c2cfdd','#84a8c8'];
-  for (var y = 0; y < 128; y += 2) {
-    pg.fillStyle = bands[Math.floor((y / 128) * bands.length + Math.sin(y * 0.22) * 0.35) % bands.length];
-    pg.fillRect(0, y, 256, 2);
-  }
-  var ptex = new THREE.CanvasTexture(pc); ptex.colorSpace = THREE.SRGBColorSpace;
-  var planet = new THREE.Mesh(new THREE.SphereGeometry(95, 40, 28),
-    new THREE.MeshStandardMaterial({ map: ptex, roughness: 0.9, metalness: 0, fog: false, emissive: 0x22384c, emissiveIntensity: 0.55 }));
-  planet.position.set(-620, 300, -980);
-  sky.add(planet);
-  var ring = new THREE.Mesh(new THREE.RingGeometry(125, 190, 64),
-    new THREE.MeshBasicMaterial({ color: 0xaac8de, transparent: true, opacity: 0.28,
-      side: THREE.DoubleSide, depthWrite: false, fog: false }));
-  ring.position.copy(planet.position);
-  ring.rotation.set(1.25, 0.2, 0.35);
-  sky.add(ring);
-})();
-
-/* arena boundary shell */
-var boundary = new THREE.Mesh(
-  new THREE.SphereGeometry(ARENA, 18, 12),
-  new THREE.MeshBasicMaterial({ color: 0x1d5f7d, wireframe: true, transparent: true, opacity: 0.008, depthWrite: false })
-);
-scene.add(boundary);
-
 /* ============================== cockpit ============================== */
 var hullMat  = new THREE.MeshStandardMaterial({ color: 0x33455e, roughness: 0.42, metalness: 0.72 });
 var darkMat  = new THREE.MeshStandardMaterial({ color: 0x1c2839, roughness: 0.55, metalness: 0.6 });
@@ -364,26 +322,16 @@ function box(w, h, d, mat, x, y, z, rx, ry, rz) {
   m.position.set(x, y, z); m.rotation.set(rx || 0, ry || 0, rz || 0);
   cockpit.add(m); return m;
 }
-/* dashboard slab + glare shield */
-box(1.85, 0.30, 0.55, hullMat, 0, -0.74, -1.18, -0.32, 0, 0);
-/* side consoles */
-box(0.34, 0.28, 1.15, hullMat, -0.95, -0.56, -0.45, 0, 0.10, 0.06);
-box(0.34, 0.28, 1.15, hullMat,  0.95, -0.56, -0.45, 0, -0.10, -0.06);
 /* canopy struts */
 box(0.055, 1.65, 0.055, darkMat, -1.14, 0.12, -0.95, 0.16, 0,  0.30);
 box(0.055, 1.65, 0.055, darkMat,  1.14, 0.12, -0.95, 0.16, 0, -0.30);
 box(2.15, 0.08, 0.08, darkMat, 0, 0.86, -0.88, 0, 0, 0);               // top frame
 box(0.07, 0.07, 1.5, darkMat, -1.06, 0.80, -0.15, 0, 0, 0);
 box(0.07, 0.07, 1.5, darkMat,  1.06, 0.80, -0.15, 0, 0, 0);
-/* glowing trim lines along the dash */
-box(1.8, 0.018, 0.018, cyanGlow, 0, -0.465, -1.34, -0.32, 0, 0);
-box(0.018, 0.018, 1.05, cyanGlow, -0.79, -0.41, -0.45, 0, 0.10, 0);
-box(0.018, 0.018, 1.05, cyanGlow,  0.79, -0.41, -0.45, 0, -0.10, 0);
 /* nose + twin cannons */
 var nose = new THREE.Mesh(new THREE.ConeGeometry(0.30, 1.9, 6), hullMat);
 nose.rotation.x = -Math.PI / 2; nose.position.set(0, -0.80, -1.95);
 cockpit.add(nose);
-box(0.62, 0.16, 0.9, darkMat, 0, -0.72, -1.35, 0.05, 0, 0);
 var cannonTips = [];
 [-0.74, 0.74].forEach(function (x) {
   var base = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.085, 0.55, 10), darkMat);
@@ -397,9 +345,6 @@ var cannonTips = [];
   flash.position.set(x, -0.44, -2.24); flash.scale.set(0.55, 0.55, 1); cockpit.add(flash);
   cannonTips.push({ local: new THREE.Vector3(x, -0.44, -2.22), flash: flash });
 });
-/* warning lamps */
-var lampL = box(0.09, 0.045, 0.03, amberMat, -0.78, -0.50, -1.28, -0.32, 0, 0);
-var lampR = box(0.09, 0.045, 0.03, amberMat,  0.78, -0.50, -1.28, -0.32, 0, 0);
 /* ventral thrust glow under the dash — brightens with thrust */
 var thrustGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: softDot, color: 0x46e8ff,
   transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -418,7 +363,7 @@ var dashTex = new THREE.CanvasTexture(dashCanvas); dashTex.colorSpace = THREE.SR
 var dashScreen = new THREE.Mesh(new THREE.PlaneGeometry(1.38, 0.46),
   new THREE.MeshBasicMaterial({ map: dashTex }));
 dashScreen.position.set(0, -0.42, -1.16); dashScreen.rotation.x = -0.52;
-cockpit.add(dashScreen);
+/* Concept F: no dashboard screen in the cockpit. */
 
 /* ---------- floating message / VR menu panel ---------- */
 function makeTextPanel(w, h) {
@@ -719,6 +664,7 @@ function spawnSaucer() {
   }
   var start = ship.pos.clone().add(new THREE.Vector3(
     (Math.random() < 0.5 ? -1 : 1) * 190, (Math.random() - .5) * 90, (Math.random() - .5) * 160));
+  if (start.distanceTo(ship.pos) > 220) start.sub(ship.pos).setLength(220).add(ship.pos);
   group.position.copy(start);
   scene.add(group);
   var toShip = ship.pos.clone().sub(start).normalize();
@@ -807,28 +753,50 @@ function updateParticles(dt) {
 /* ============================== helpers ============================== */
 var _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
 var _q1 = new THREE.Quaternion();
+/* Ship-centred arena: the boundary moves with the ship and is never
+   drawn. Objects that drift beyond ARENA from the ship wrap to the far
+   side relative to the ship. The ship itself never teleports, and
+   there is no centre, edge or home position. */
 function wrapPos(p) {
-  var d = p.length();
-  if (d > ARENA) p.multiplyScalar(-(ARENA - 2) / d);
+  var dx = p.x - ship.pos.x, dy = p.y - ship.pos.y, dz = p.z - ship.pos.z;
+  var d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  if (d > ARENA) {
+    var k = -(ARENA - 2) / d;
+    p.set(ship.pos.x + dx * k, ship.pos.y + dy * k, ship.pos.z + dz * k);
+  }
   return p;
+}
+/* Ship position grows without bound in an endless arena; periodically
+   shift the whole world back to the origin so float precision in the
+   renderer never degrades. Invisible: everything moves together. */
+function recentreWorld() {
+  if (ship.pos.lengthSq() < 25e6) return;   /* 5 km from origin */
+  var shift = ship.pos.clone().negate();
+  ship.pos.add(shift);
+  asteroids.forEach(function (a) { a.mesh.position.add(shift); });
+  bullets.concat(enemyBullets).forEach(function (b) { b.mesh.position.add(shift); });
+  particles.forEach(function (pt) { pt.pos.add(shift); });
+  if (saucer) saucer.mesh.position.add(shift);
 }
 function shipForward() { return _v3.set(0, 0, -1).applyQuaternion(ship.quat); }
 function shipUp() { return _v2.set(0, 1, 0).applyQuaternion(ship.quat); }
 
 var bannerEl = document.getElementById('banner');
 var bannerTimer = null;
-function showMessage(title, sub) {
+function showMessage(title, sub, seconds) {
+  var secs = seconds || 2.6;
   bannerEl.innerHTML = title + (sub ? '<small>' + sub + '</small>' : '');
   bannerEl.style.opacity = '1';
   drawMsgPanel(title, sub);
   msgPanel.mesh.visible = renderer.xr.isPresenting;
-  game.msgTimer = 2.6;
+  game.msgTimer = secs;
   clearTimeout(bannerTimer);
-  bannerTimer = setTimeout(function () { bannerEl.style.opacity = '0'; }, 2400);
+  bannerTimer = setTimeout(function () { bannerEl.style.opacity = '0'; }, secs * 1000 - 200);
 }
 
 function addScore(n) {
   game.score += n;
+  showMessage('+' + n.toLocaleString(), 'SCORE ' + game.score.toLocaleString(), 1.15);
   if (game.score > game.best) game.best = game.score;
   while (game.score >= game.nextExtra) {
     game.nextExtra += 10000;
@@ -854,6 +822,7 @@ function updateHud() {
 }
 var dashTimer = 0;
 function drawDashboard() {
+  return; /* Concept F: no instruments. */
   var g = dashCtx, W = 1024, H = 340;
   g.fillStyle = '#04101f'; g.fillRect(0, 0, W, H);
   g.strokeStyle = 'rgba(70,232,255,0.5)'; g.lineWidth = 3; g.strokeRect(6, 6, W - 12, H - 12);
@@ -1382,11 +1351,14 @@ function hyperspace() {
   if (game.hyperCooldown > 0 || game.state !== 'playing') return;
   game.hyperCooldown = 4;
   explode(ship.pos, 0x46e8ff, 60, 22, 0.8);
+  var jumpFrom = ship.pos.clone();
   for (var tries = 0; tries < 24; tries++) {
-    ship.pos.copy(new THREE.Vector3().randomDirection().multiplyScalar(Math.random() * ARENA * 0.7));
+    ship.pos.copy(jumpFrom).addScaledVector(
+      new THREE.Vector3().randomDirection(), 130 + Math.random() * 80);
     var clear = asteroids.every(function (a) { return a.mesh.position.distanceTo(ship.pos) > 34; });
     if (clear) break;
   }
+  asteroids.forEach(function (a) { wrapPos(a.mesh.position); });
   ship.vel.multiplyScalar(0.15);
   game.invuln = Math.max(game.invuln, 2);
   explode(ship.pos, 0x46e8ff, 60, 22, 0.8);
@@ -1545,7 +1517,7 @@ function update(dt) {
     }
   }
   ship.pos.addScaledVector(ship.vel, dt);
-  wrapPos(ship.pos);
+  recentreWorld();
 
   /* ----- fire ----- */
   game.fireCooldown -= dt;
@@ -1638,8 +1610,6 @@ function update(dt) {
   }
   el.prox.textContent = isFinite(nearest) ? 'NEAREST ' + Math.max(0, Math.round(nearest)) + ' m' : 'NEAREST —';
   el.prox.className = 'hud-sub' + (nearest < 8 ? ' danger' : nearest < 20 ? ' warn' : '');
-  lampL.material.emissiveIntensity = lampR.material.emissiveIntensity =
-    nearest < 20 ? (Math.sin(game.time * 10) > 0 ? 2.6 : 0.3) : 0.55;
 
   updateParticles(dt);
   syncShipVisuals(dt, thrustIn);

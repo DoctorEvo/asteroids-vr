@@ -4,10 +4,10 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
 <meta name="color-scheme" content="dark" />
-<link rel="icon" href="data:," />
+<link rel="icon" href="icon.svg" type="image/svg+xml" />
+<link rel="manifest" href="manifest.webmanifest" />
+<meta name="theme-color" content="#030612" />
 <title>3D VR Asteroids</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#030612; }
@@ -104,7 +104,7 @@
   #vrRetryBtn { background:rgba(54,36,10,.92); color:#ffe2b8; border:1px solid rgba(255,179,71,.8); }
   #vrRetryBtn:disabled { opacity:.55; cursor:default; }
   .big-btn:not(:disabled):hover { filter:brightness(1.15); }
-  #vrNote { margin:8px 0 0; font-size:14.5px; font-weight:600; color:#8fc6da; min-height:20px; line-height:1.45; overflow-wrap:anywhere; }
+  #vrNote, #offlineNote { margin:8px 0 0; font-size:14.5px; font-weight:600; color:#8fc6da; min-height:20px; line-height:1.45; overflow-wrap:anywhere; }
   .controls { display:grid; grid-template-columns:1fr 1fr; gap:6px 22px; margin:16px 0 2px; text-align:left; }
   .controls h2 { grid-column:1/-1; margin:8px 0 0; font-size:12px; letter-spacing:.3em; color:#7fd8ef; font-family:"Orbitron",monospace; }
   .controls div { font-size:15.5px; font-weight:600; color:#cfeefb; line-height:1.35; }
@@ -202,6 +202,7 @@
     <button class="big-btn" id="vrRetryBtn" hidden>RETRY VR CHECK</button>
   </div>
   <p id="vrNote">Checking for a headset…</p>
+  <p id="offlineNote"></p>
 
   <div class="controls">
     <h2>QUEST CONTROLLERS</h2>
@@ -1695,6 +1696,34 @@ spawnMenuField();
 updateHud();
 drawDashboard();
 animate();
+})();
+</script>
+<script>
+/* Offline PWA: cache automatically on first online visit.
+   Deliberately evictable - no persistent-storage request, so the
+   browser may reclaim this copy under storage pressure. */
+(function () {
+  var note = document.getElementById('offlineNote');
+  if (!('serviceWorker' in navigator)) {
+    if (note) note.textContent = 'Offline play is not supported in this browser.';
+    return;
+  }
+  if (note) note.textContent = 'Offline: saving a copy on this device…';
+  navigator.serviceWorker.register('sw.js').then(function (reg) {
+    function ready() {
+      if (note) note.textContent = 'Offline ready — this copy is evictable if the device runs low on space.';
+    }
+    if (navigator.serviceWorker.controller) { ready(); return; }
+    var sw = reg.installing || reg.waiting || reg.active;
+    if (!sw) { ready(); return; }
+    sw.addEventListener('statechange', function () {
+      if (sw.state === 'activated' || sw.state === 'redundant') ready();
+    });
+    /* Also catch the case where activation finished before we listened. */
+    navigator.serviceWorker.ready.then(ready);
+  }).catch(function (e) {
+    if (note) note.textContent = 'Offline copy could not be saved (' + (e && e.message || e) + '). Online play still works.';
+  });
 })();
 </script>
 </body>

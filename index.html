@@ -305,6 +305,49 @@ var softDot = makeSpriteTexture('rgba(255,255,255,1)', 'rgba(255,255,255,0.35)')
   sky.add(new THREE.Points(geo, mat));
 })();
 
+
+/* Colour-mode scenery: nebulae + banded planet. Hidden in wireframe
+   mode, which gets the basic stars-only background. */
+var scenery = new THREE.Group();
+sky.add(scenery);
+(function buildNebulae() {
+  var hues = [
+    ['rgba(64,180,255,0.55)', 'rgba(20,60,160,0.18)'],
+    ['rgba(190,90,255,0.42)', 'rgba(70,20,140,0.15)'],
+    ['rgba(255,140,80,0.36)', 'rgba(140,50,20,0.12)'],
+    ['rgba(70,255,210,0.34)', 'rgba(10,110,90,0.12)']
+  ];
+  for (var i = 0; i < 9; i++) {
+    var h = hues[i % hues.length];
+    var m = new THREE.SpriteMaterial({ map: makeSpriteTexture(h[0], h[1]),
+      transparent: true, opacity: 0.62, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
+    var sp = new THREE.Sprite(m);
+    sp.position.copy(new THREE.Vector3().randomDirection().multiplyScalar(1250));
+    var sc = 650 + Math.random() * 800;
+    sp.scale.set(sc, sc * (0.55 + Math.random() * 0.5), 1);
+    scenery.add(sp);
+  }
+  // distant banded planet
+  var pc = document.createElement('canvas'); pc.width = 256; pc.height = 128;
+  var pg = pc.getContext('2d');
+  var bands = ['#8fb7d9','#c8d9e8','#7fa3c4','#e3d9c2','#93b4d2','#c2cfdd','#84a8c8'];
+  for (var y = 0; y < 128; y += 2) {
+    pg.fillStyle = bands[Math.floor((y / 128) * bands.length + Math.sin(y * 0.22) * 0.35) % bands.length];
+    pg.fillRect(0, y, 256, 2);
+  }
+  var ptex = new THREE.CanvasTexture(pc); ptex.colorSpace = THREE.SRGBColorSpace;
+  var planet = new THREE.Mesh(new THREE.SphereGeometry(95, 40, 28),
+    new THREE.MeshStandardMaterial({ map: ptex, roughness: 0.9, metalness: 0, fog: false, emissive: 0x22384c, emissiveIntensity: 0.55 }));
+  planet.position.set(-620, 300, -980);
+  scenery.add(planet);
+  var ring = new THREE.Mesh(new THREE.RingGeometry(125, 190, 64),
+    new THREE.MeshBasicMaterial({ color: 0xaac8de, transparent: true, opacity: 0.28,
+      side: THREE.DoubleSide, depthWrite: false, fog: false }));
+  ring.position.copy(planet.position);
+  ring.rotation.set(1.25, 0.2, 0.35);
+  scenery.add(ring);
+})();
+
 /* ============================== cockpit ============================== */
 var hullMat  = new THREE.MeshStandardMaterial({ color: 0x33455e, roughness: 0.42, metalness: 0.72 });
 var darkMat  = new THREE.MeshStandardMaterial({ color: 0x1c2839, roughness: 0.55, metalness: 0.6 });
@@ -1166,6 +1209,8 @@ playBtn.addEventListener('click', function () {
    so instruments remain readable. Choice persists on this device. */
 var wireBtn = document.getElementById('wireBtn');
 function applyWireframe() {
+  /* Colour mode gets planet + nebulae; wireframe gets stars only. */
+  if (typeof scenery !== 'undefined') scenery.visible = !wireframeMode;
   scene.traverse(function (obj) {
     if (!obj.material) return;
     var mats = Array.isArray(obj.material) ? obj.material : [obj.material];

@@ -100,7 +100,7 @@
   #vrBtn { background:linear-gradient(180deg,#37c8ee,#1283ad); color:#02131f; border:1px solid #8deeff;
     box-shadow:0 0 20px rgba(70,232,255,.45); }
   #vrBtn:disabled { background:rgba(30,52,74,.7); color:#7fa6ba; border-color:rgba(120,170,200,.35); box-shadow:none; cursor:default; }
-  #playBtn { background:rgba(10,32,54,.9); color:#d9f4ff; border:1px solid rgba(70,232,255,.65); }
+  #playBtn, #wireBtn { background:rgba(10,32,54,.9); color:#d9f4ff; border:1px solid rgba(70,232,255,.65); }
   #vrRetryBtn { background:rgba(54,36,10,.92); color:#ffe2b8; border:1px solid rgba(255,179,71,.8); }
   #vrRetryBtn:disabled { opacity:.55; cursor:default; }
   .big-btn:not(:disabled):hover { filter:brightness(1.15); }
@@ -199,6 +199,7 @@
   <div class="btn-row">
     <button class="big-btn" id="vrBtn" disabled>ENTER VR</button>
     <button class="big-btn" id="playBtn">PLAY HERE</button>
+    <button class="big-btn" id="wireBtn">WIREFRAME: OFF</button>
     <button class="big-btn" id="vrRetryBtn" hidden>RETRY VR CHECK</button>
   </div>
   <p id="vrNote">Checking for a headset…</p>
@@ -215,7 +216,7 @@
     <h2 class="kb">KEYBOARD &amp; MOUSE</h2>
     <div class="kb"><b>W / ↑</b> ventral thrust &nbsp; <b>S / ↓</b> reverse thrust</div>
     <div class="kb"><b>Drag mouse</b> or <b>A D ← →</b> steer &nbsp; <b>Q / E</b> roll</div>
-    <div class="kb"><b>Space / click</b> shoot &nbsp; <b>H</b> hyperspace &nbsp; <b>P</b> pause</div>
+    <div class="kb"><b>Space / click</b> shoot &nbsp; <b>H</b> hyperspace &nbsp; <b>P</b> pause &nbsp; <b>V</b> wireframe</div>
     <div><b>Touch</b> drag to steer, hold THRUST / FIRE</div>
   </div>
   <p class="fineprint">Big rocks split into medium, medium into small. Extra ship every 10,000.
@@ -353,6 +354,7 @@ var trimMat  = new THREE.MeshStandardMaterial({ color: 0x0e3d52, roughness: 0.35
                  emissive: 0x0a4a63, emissiveIntensity: 0.7 });
 var amberMat = new THREE.MeshStandardMaterial({ color: 0x3a2408, emissive: 0xff9a2e, emissiveIntensity: 1.6, roughness: 0.4 });
 var cyanGlow = new THREE.MeshBasicMaterial({ color: 0x46e8ff });
+var wireframeMode = false;   /* vector throwback: solid meshes render as wireframe */
 
 var cockpit = new THREE.Group();
 shipGroup.add(cockpit);
@@ -634,7 +636,7 @@ var AST_SIZES = [
   { r: 8.0, score: 20,  speed: 0.8 }     // large
 ];
 var rockMats = [0x96887a, 0xa89076, 0x8a8f9c, 0x9c8874].map(function (c) {
-  return new THREE.MeshStandardMaterial({ color: c, roughness: 0.95, metalness: 0.05, flatShading: true, emissive: 0x14100c, emissiveIntensity: 0.6 });
+  return new THREE.MeshStandardMaterial({ color: c, roughness: 0.95, metalness: 0.05, flatShading: true, emissive: 0x14100c, emissiveIntensity: 0.6, wireframe: wireframeMode });
 });
 var rockEdgeMat = new THREE.LineBasicMaterial({ color: 0x9feaff, transparent: true, opacity: 0.34 });
 
@@ -947,6 +949,7 @@ window.addEventListener('keydown', function (e) {
   if (e.code === 'Enter' && game.state !== 'playing' && game.state !== 'paused') startGame();
   if (e.code === 'KeyH') input.hyperPressed = true;
   if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
+  if (e.code === 'KeyV' && !e.repeat) toggleWireframe();
 });
 window.addEventListener('keyup', function (e) { keys[e.code] = false; });
 
@@ -1189,6 +1192,26 @@ playBtn.addEventListener('click', function () {
     startGame();
   }
 });
+/* Wireframe (vector) mode toggle: every solid mesh - cockpit, rocks,
+   saucer - renders as glowing edges. Dashboard, HUD and stars stay solid
+   so instruments remain readable. Choice persists on this device. */
+var wireBtn = document.getElementById('wireBtn');
+function applyWireframe() {
+  scene.traverse(function (obj) {
+    if (!obj.material) return;
+    var mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    mats.forEach(function (m) {
+      if (m.isMeshStandardMaterial) { m.wireframe = wireframeMode; m.needsUpdate = true; }
+    });
+  });
+  if (wireBtn) wireBtn.textContent = 'WIREFRAME: ' + (wireframeMode ? 'ON' : 'OFF');
+  try { localStorage.setItem('asteroids-wireframe', wireframeMode ? '1' : '0'); } catch (e) {}
+}
+function toggleWireframe() { wireframeMode = !wireframeMode; applyWireframe(); }
+try { wireframeMode = localStorage.getItem('asteroids-wireframe') === '1'; } catch (e) {}
+applyWireframe();
+if (wireBtn) wireBtn.addEventListener('click', function () { ensureAudio(); toggleWireframe(); });
+
 document.getElementById('pauseBtn').addEventListener('click', function () { ensureAudio(); togglePause(); });
 var muteBtn = document.getElementById('muteBtn');
 muteBtn.addEventListener('click', function () {

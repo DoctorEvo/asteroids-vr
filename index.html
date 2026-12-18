@@ -202,7 +202,7 @@
   <div class="btn-row">
     <button class="big-btn" id="vrBtn" disabled>ENTER VR</button>
     <button class="big-btn" id="playBtn">PLAY HERE</button>
-    <button class="big-btn" id="wireBtn">WIREFRAME: OFF</button>
+    <button class="big-btn" id="wireBtn">WIREFRAME: ON</button>
     <button class="big-btn" id="vrRetryBtn" hidden>RETRY VR CHECK</button>
   </div>
   <p id="vrNote">Checking for a headset…</p>
@@ -355,7 +355,7 @@ var trimMat  = new THREE.MeshStandardMaterial({ color: 0x0e3d52, roughness: 0.35
                  emissive: 0x0a4a63, emissiveIntensity: 0.7 });
 var amberMat = new THREE.MeshStandardMaterial({ color: 0x3a2408, emissive: 0xff9a2e, emissiveIntensity: 1.6, roughness: 0.4 });
 var cyanGlow = new THREE.MeshBasicMaterial({ color: 0x46e8ff });
-var wireframeMode = false;   /* vector throwback: solid meshes render as wireframe */
+var wireframeMode = true;   /* vector throwback, on by default: solid meshes render as wireframe */
 
 var cockpit = new THREE.Group();
 shipGroup.add(cockpit);
@@ -1222,7 +1222,7 @@ function applyWireframe() {
   try { localStorage.setItem('asteroids-wireframe', wireframeMode ? '1' : '0'); } catch (e) {}
 }
 function toggleWireframe() { wireframeMode = !wireframeMode; applyWireframe(); }
-try { wireframeMode = localStorage.getItem('asteroids-wireframe') === '1'; } catch (e) {}
+try { var _wf = localStorage.getItem('asteroids-wireframe'); wireframeMode = _wf === null ? true : _wf === '1'; } catch (e) { wireframeMode = true; }
 applyWireframe();
 if (wireBtn) wireBtn.addEventListener('click', function () { ensureAudio(); toggleWireframe(); });
 

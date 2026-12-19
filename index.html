@@ -103,7 +103,7 @@
   #vrBtn { background:linear-gradient(180deg,#37c8ee,#1283ad); color:#02131f; border:1px solid #8deeff;
     box-shadow:0 0 20px rgba(70,232,255,.45); }
   #vrBtn:disabled { background:rgba(30,52,74,.7); color:#7fa6ba; border-color:rgba(120,170,200,.35); box-shadow:none; cursor:default; }
-  #playBtn, #wireBtn { background:rgba(10,32,54,.9); color:#d9f4ff; border:1px solid rgba(70,232,255,.65); }
+  #playBtn, #wireBtn, #leadBtn { background:rgba(10,32,54,.9); color:#d9f4ff; border:1px solid rgba(70,232,255,.65); }
   #vrRetryBtn { background:rgba(54,36,10,.92); color:#ffe2b8; border:1px solid rgba(255,179,71,.8); }
   #vrRetryBtn:disabled { opacity:.55; cursor:default; }
   .big-btn:not(:disabled):hover { filter:brightness(1.15); }
@@ -203,6 +203,7 @@
     <button class="big-btn" id="vrBtn" disabled>ENTER VR</button>
     <button class="big-btn" id="playBtn">PLAY HERE</button>
     <button class="big-btn" id="wireBtn">WIREFRAME: ON</button>
+    <button class="big-btn" id="leadBtn">LEAD PIP: ON</button>
     <button class="big-btn" id="vrRetryBtn" hidden>RETRY VR CHECK</button>
   </div>
   <p id="vrNote">Checking for a headset…</p>
@@ -219,7 +220,7 @@
     <h2 class="kb">KEYBOARD &amp; MOUSE</h2>
     <div class="kb"><b>W / ↑</b> ventral thrust &nbsp; <b>S / ↓</b> reverse thrust</div>
     <div class="kb"><b>Drag mouse</b> or <b>A D ← →</b> steer &nbsp; <b>Q / E</b> roll</div>
-    <div class="kb"><b>Space / click</b> shoot &nbsp; <b>H</b> hyperspace &nbsp; <b>P</b> pause &nbsp; <b>V</b> wireframe</div>
+    <div class="kb"><b>Space / click</b> shoot &nbsp; <b>H</b> hyperspace &nbsp; <b>P</b> pause &nbsp; <b>V</b> wireframe &nbsp; <b>L</b> lead pip</div>
     <div><b>Touch</b> drag to steer, hold THRUST / FIRE</div>
   </div>
   <p class="fineprint">Big rocks split into medium, medium into small. Extra ship every 10,000.
@@ -399,6 +400,67 @@ var shield = new THREE.Mesh(new THREE.SphereGeometry(2.6, 28, 20),
   new THREE.MeshBasicMaterial({ color: 0x46e8ff, wireframe: true, transparent: true, opacity: 0.0, depthWrite: false }));
 shipGroup.add(shield);
 
+
+/* Lead pip (optional): where to aim so shots, which inherit ship
+   velocity, intercept the target nearest your nose. */
+var leadPipMode = true;
+var leadPip = (function () {
+  var c = document.createElement('canvas'); c.width = c.height = 128;
+  var g = c.getContext('2d');
+  g.strokeStyle = '#ffb347'; g.lineWidth = 7;
+  g.beginPath(); g.arc(64, 64, 40, 0, Math.PI * 2); g.stroke();
+  g.beginPath();
+  g.moveTo(64, 4); g.lineTo(64, 24); g.moveTo(64, 104); g.lineTo(64, 124);
+  g.moveTo(4, 64); g.lineTo(24, 64); g.moveTo(104, 64); g.lineTo(124, 64);
+  g.stroke();
+  g.fillStyle = '#ffb347';
+  g.beginPath(); g.arc(64, 64, 6, 0, Math.PI * 2); g.fill();
+  var tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true,
+    opacity: 0.95, depthTest: false, depthWrite: false }));
+  sp.renderOrder = 8;
+  sp.visible = false;
+  scene.add(sp);
+  return sp;
+})();
+function updateLeadPip() {
+  if (!leadPipMode || game.state !== 'playing' || game.respawnTimer > 0) {
+    leadPip.visible = false; return;
+  }
+  var fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(ship.quat);
+  var best = null, bestScore = Infinity;
+  function consider(pos, vel) {
+    var rel = pos.clone().sub(ship.pos);
+    var dist = rel.length();
+    if (dist < 6 || dist > 240) return;
+    var cos = rel.clone().normalize().dot(fwd);
+    if (cos < 0.90) return;               /* within ~25 degrees of nose */
+    var score = (1 - cos) * 10 + dist / 400;
+    if (score < bestScore) { bestScore = score; best = { pos: pos, vel: vel, rel: rel, dist: dist }; }
+  }
+  asteroids.forEach(function (a) { consider(a.mesh.position, a.vel); });
+  if (saucer) consider(saucer.mesh.position, saucer.vel);
+  if (!best) { leadPip.visible = false; return; }
+  /* Intercept: bullet world velocity is ship velocity + 150 m/s along
+     aim, so in the ship frame it is a 150 m/s shot at a target moving
+     at (targetVel - shipVel). Solve |rel + v t| = 150 t. */
+  var v = best.vel.clone().sub(ship.vel);
+  var A = v.lengthSq() - 150 * 150;
+  var B = 2 * best.rel.dot(v);
+  var C = best.rel.lengthSq();
+  var disc = B * B - 4 * A * C;
+  if (disc < 0) { leadPip.visible = false; return; }
+  var sq = Math.sqrt(disc);
+  var t1 = (-B - sq) / (2 * A), t2 = (-B + sq) / (2 * A);
+  var t = (t1 > 0 && t2 > 0) ? Math.min(t1, t2) : Math.max(t1, t2);
+  if (!(t > 0) || t > 3) { leadPip.visible = false; return; }
+  leadPip.position.copy(best.pos).addScaledVector(best.vel, t);
+  var sc = Math.max(1.4, Math.min(7, best.dist * 0.04));
+  leadPip.scale.set(sc, sc, 1);
+  leadPip.material.opacity = 0.75 + 0.25 * Math.sin(game.time * 9);
+  leadPip.visible = true;
+}
+
 /* ---------- dashboard screen (canvas texture) ---------- */
 var dashCanvas = document.createElement('canvas'); dashCanvas.width = 1024; dashCanvas.height = 340;
 var dashCtx = dashCanvas.getContext('2d');
@@ -455,7 +517,7 @@ function drawExitBtn(state) {
 }
 drawExitBtn(0);
 var exitRay = new THREE.Raycaster();
-function exitButtonHover() {
+function buttonHover(btn) {
   if (!renderer.xr.isPresenting) return null;
   for (var i = 0; i < controllers.length; i++) {
     var c = controllers[i];
@@ -466,10 +528,56 @@ function exitButtonHover() {
     dir.applyQuaternion(q);
     exitRay.set(origin, dir);
     exitRay.far = 8;
-    if (exitRay.intersectObject(exitBtn.mesh).length) return c.userData.handedness;
+    if (exitRay.intersectObject(btn.mesh).length) return c.userData.handedness;
   }
   return null;
 }
+function exitButtonHover() { return buttonHover(exitBtn); }
+
+/* In-cockpit option toggles, upper left, mirroring EXIT VR: point a
+   controller, let it arm, pull that trigger. */
+function makeToggleBtn(label, y, getMode, toggleFn) {
+  var btn = makeTextPanel(0.66, 0.24);
+  btn.mesh.position.set(-1.08, y, -1.72);
+  btn.mesh.rotation.set(0.22, 0.52, 0);
+  btn.mesh.visible = false;
+  btn.hoverHand = null; btn.hoverSince = 0; btn.drawState = -1;
+  btn.label = label; btn.getMode = getMode; btn.toggleFn = toggleFn;
+  shipGroup.add(btn.mesh);
+  return btn;
+}
+var leadBtn3d = makeToggleBtn('LEAD PIP', 0.60,
+  function () { return leadPipMode; }, function () { toggleLeadPip(); });
+var wireBtn3d = makeToggleBtn('WIREFRAME', 0.32,
+  function () { return wireframeMode; }, function () { toggleWireframe(); });
+var toggleBtns = [leadBtn3d, wireBtn3d];
+function drawToggleBtn(btn, state) {
+  var g = btn.ctx, W = btn.canvas.width, H = btn.canvas.height;
+  var on = btn.getMode();
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = state === 2 ? 'rgba(18,90,120,0.98)' : state === 1 ? 'rgba(10,54,78,0.96)' : 'rgba(5,28,46,0.92)';
+  g.strokeStyle = on ? '#46e8ff' : '#5a7c94'; g.lineWidth = state ? 14 : 9;
+  var r = 46;
+  g.beginPath();
+  g.moveTo(r, 8); g.lineTo(W - r, 8); g.quadraticCurveTo(W - 8, 8, W - 8, r);
+  g.lineTo(W - 8, H - r); g.quadraticCurveTo(W - 8, H - 8, W - r, H - 8);
+  g.lineTo(r, H - 8); g.quadraticCurveTo(8, H - 8, 8, H - r);
+  g.lineTo(8, r); g.quadraticCurveTo(8, 8, r, 8); g.closePath();
+  g.fill(); g.stroke();
+  g.textAlign = 'center';
+  g.fillStyle = '#ffffff'; g.font = '900 104px Orbitron, monospace';
+  g.shadowColor = 'rgba(70,232,255,0.9)'; g.shadowBlur = state ? 28 : 12;
+  g.fillText(btn.label + ': ' + (on ? 'ON' : 'OFF'), W / 2, H * 0.52);
+  g.shadowBlur = 0;
+  g.font = '700 52px Rajdhani, sans-serif'; g.fillStyle = '#bfe9f7';
+  g.fillText(state === 2 ? 'pull trigger to toggle' : 'point here + pull trigger', W / 2, H * 0.84);
+  btn.tex.needsUpdate = true;
+  btn.drawState = state;
+}
+function drawToggleBtns() {
+  toggleBtns.forEach(function (btn) { drawToggleBtn(btn, Math.max(0, btn.drawState)); });
+}
+drawToggleBtns();
 var vrExitPending = false;
 function exitVR() {
   var session = renderer.xr.getSession();
@@ -962,6 +1070,7 @@ window.addEventListener('keydown', function (e) {
   if (e.code === 'KeyH') input.hyperPressed = true;
   if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
   if (e.code === 'KeyV' && !e.repeat) toggleWireframe();
+  if (e.code === 'KeyL' && !e.repeat) toggleLeadPip();
 });
 window.addEventListener('keyup', function (e) { keys[e.code] = false; });
 
@@ -1219,12 +1328,25 @@ function applyWireframe() {
     });
   });
   if (wireBtn) wireBtn.textContent = 'WIREFRAME: ' + (wireframeMode ? 'ON' : 'OFF');
+  if (typeof drawToggleBtns === 'function') drawToggleBtns();
   try { localStorage.setItem('asteroids-wireframe', wireframeMode ? '1' : '0'); } catch (e) {}
 }
 function toggleWireframe() { wireframeMode = !wireframeMode; applyWireframe(); }
 try { var _wf = localStorage.getItem('asteroids-wireframe'); wireframeMode = _wf === null ? true : _wf === '1'; } catch (e) { wireframeMode = true; }
 applyWireframe();
 if (wireBtn) wireBtn.addEventListener('click', function () { ensureAudio(); toggleWireframe(); });
+
+var leadBtn = document.getElementById('leadBtn');
+function applyLeadPip() {
+  if (leadBtn) leadBtn.textContent = 'LEAD PIP: ' + (leadPipMode ? 'ON' : 'OFF');
+  if (typeof drawToggleBtns === 'function') drawToggleBtns();
+  if (!leadPipMode) leadPip.visible = false;
+  try { localStorage.setItem('asteroids-leadpip', leadPipMode ? '1' : '0'); } catch (e) {}
+}
+function toggleLeadPip() { leadPipMode = !leadPipMode; applyLeadPip(); }
+try { var _lp = localStorage.getItem('asteroids-leadpip'); leadPipMode = _lp === null ? true : _lp === '1'; } catch (e) { leadPipMode = true; }
+applyLeadPip();
+if (leadBtn) leadBtn.addEventListener('click', function () { ensureAudio(); toggleLeadPip(); });
 
 document.getElementById('pauseBtn').addEventListener('click', function () { ensureAudio(); togglePause(); });
 var muteBtn = document.getElementById('muteBtn');
@@ -1481,9 +1603,30 @@ function update(dt) {
       vr.thrust = 0;
       if (armed && vr.leftTriggerPressed) { exitVR(); return; }
     }
+    /* in-cockpit option toggles, same hover/arm/trigger pattern */
+    for (var bi = 0; bi < toggleBtns.length; bi++) {
+      var btn = toggleBtns[bi];
+      btn.mesh.visible = true;
+      var bHover = buttonHover(btn);
+      if (bHover !== btn.hoverHand) {
+        btn.hoverHand = bHover;
+        btn.hoverSince = game.time;
+      }
+      var bArmed = !!bHover && (game.time - btn.hoverSince) > 0.35;
+      var bState = bArmed ? 2 : bHover ? 1 : 0;
+      if (bState !== btn.drawState) drawToggleBtn(btn, bState);
+      if (bHover === 'right') {
+        vr.fire = false;
+        if (bArmed && vr.rightTriggerPressed) { btn.toggleFn(); return; }
+      } else if (bHover === 'left') {
+        vr.thrust = 0;
+        if (bArmed && vr.leftTriggerPressed) { btn.toggleFn(); return; }
+      }
+    }
   } else if (exitBtn.mesh.visible) {
     exitBtn.mesh.visible = false;
     exitBtn.hoverHand = null;
+    toggleBtns.forEach(function (btn) { btn.mesh.visible = false; btn.hoverHand = null; });
   }
 
   /* ----- gather input ----- */
@@ -1718,6 +1861,7 @@ function syncShipVisuals(dt, thrustIn) {
   }
   dashTimer -= dt;
   if (dashTimer <= 0) { drawDashboard(); dashTimer = 0.12; }
+  updateLeadPip();
 }
 
 /* ============================== resize / boot ============================== */

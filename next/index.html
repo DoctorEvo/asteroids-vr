@@ -1184,8 +1184,15 @@ var gyro = {
 };
 var _gyroEuler = new THREE.Euler(), _gyroQ = new THREE.Quaternion(),
     _gyroAxis = new THREE.Vector3();
+function gyroStatus(msg) {
+  var h = document.getElementById('dragHint');
+  if (h) h.textContent = msg;
+}
 function onDeviceOrientation(e) {
-  if (e.alpha === null || e.beta === null || e.gamma === null) return;
+  if (e.alpha === null || e.beta === null || e.gamma === null) {
+    gyroStatus('GYRO: NO DATA FROM PHONE'); return;
+  }
+  if (!gyro.sawEvent) { gyro.sawEvent = true; gyroStatus('GYRO LIVE — TILT TO STEER'); }
   var d = Math.PI / 180;
   _gyroEuler.set(e.beta * d, e.alpha * d, -e.gamma * d, 'YXZ');
   gyro.cur.setFromEuler(_gyroEuler);
@@ -1208,11 +1215,18 @@ function bindSteerBtn(id) {
     gyro.held++;
     if (typeof DeviceOrientationEvent !== 'undefined' &&
         typeof DeviceOrientationEvent.requestPermission === 'function') {
+      gyroStatus('GYRO: ASKING PERMISSION…');
       DeviceOrientationEvent.requestPermission().then(function (r) {
+        gyroStatus('GYRO PERMISSION: ' + r.toUpperCase());
         if (r === 'granted') gyroListen();
-      }).catch(function () {});
-    } else {
+      }).catch(function (err) {
+        gyroStatus('GYRO PERMISSION ERROR: ' + (err && err.message || err));
+      });
+    } else if (typeof DeviceOrientationEvent !== 'undefined') {
+      gyroStatus('GYRO: LISTENING (NO PROMPT NEEDED)');
       gyroListen();
+    } else {
+      gyroStatus('GYRO: NOT AVAILABLE IN THIS BROWSER');
     }
   }
   function off(e) {

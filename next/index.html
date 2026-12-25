@@ -1223,10 +1223,10 @@ function bindSteerBtn(id) {
     }
   }
   function off(e) {
-    e.preventDefault();
     node.classList.remove('active');
     gyro.held = Math.max(0, gyro.held - 1);
     if (gyro.held === 0) { gyro.yaw = gyro.pitch = gyro.roll = 0; }
+    requestGyroPermission();
   }
   node.addEventListener('touchstart', on, { passive: false });
   node.addEventListener('touchend', off, { passive: false });
@@ -1237,25 +1237,31 @@ function bindSteerBtn(id) {
 }
 bindSteerBtn('steerLBtn');
 bindSteerBtn('steerRBtn');
-/* iOS only honours the motion-permission prompt from a click (tap
-   release), not from touchstart — so the first tap on STEER asks,
-   and holding works from then on. */
-['steerLBtn', 'steerRBtn'].forEach(function (id) {
-  document.getElementById(id).addEventListener('click', function () {
-    if (typeof DeviceOrientationEvent === 'undefined' ||
-        typeof DeviceOrientationEvent.requestPermission !== 'function' ||
-        gyro.permitted) return;
-    DeviceOrientationEvent.requestPermission().then(function (r) {
-      if (r === 'granted') {
-        gyro.permitted = true; gyroListen();
-        gyroStatus('GYRO ALLOWED — HOLD STEER + TILT');
-      } else {
-        gyroStatus('GYRO PERMISSION DENIED');
-      }
-    }).catch(function (err) {
-      gyroStatus('GYRO ERROR: ' + (err && err.message || err));
-    });
+/* iOS only honours the motion-permission prompt from a user gesture
+   it recognises — touchstart does not count, and preventDefault on
+   the touch events suppresses the click that would. So ask on
+   release (touchend / click), first tap only. */
+function requestGyroPermission() {
+  if (typeof DeviceOrientationEvent === 'undefined' ||
+      typeof DeviceOrientationEvent.requestPermission !== 'function' ||
+      gyro.permitted || gyro.requesting) return;
+  gyro.requesting = true;
+  gyroStatus('GYRO: ASKING…');
+  DeviceOrientationEvent.requestPermission().then(function (r) {
+    gyro.requesting = false;
+    if (r === 'granted') {
+      gyro.permitted = true; gyroListen();
+      gyroStatus('GYRO ALLOWED — HOLD STEER + TILT');
+    } else {
+      gyroStatus('GYRO PERMISSION DENIED');
+    }
+  }).catch(function (err) {
+    gyro.requesting = false;
+    gyroStatus('GYRO ERROR: ' + (err && err.message || err));
   });
+}
+['steerLBtn', 'steerRBtn'].forEach(function (id) {
+  document.getElementById(id).addEventListener('click', requestGyroPermission);
 });
 /* Called each sim step while held: relative rotation from the captured
    neutral, as an axis-angle in the phone's press-time axes, mapped to

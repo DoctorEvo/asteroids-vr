@@ -1281,10 +1281,10 @@ function updateGyro() {
   var scr = (window.screen && screen.orientation && screen.orientation.angle) ||
             window.orientation || 0;
   if (scr) _gyroAxis.applyAxisAngle(_v1.set(0, 0, 1), -scr * Math.PI / 180);
-  var gain = 3.2, cap = 2.6;
+  var gain = 1.6, cap = 2.2;
   gyro.pitch = THREE.MathUtils.clamp(_gyroAxis.x * angle * gain, -cap, cap);
-  gyro.yaw   = THREE.MathUtils.clamp(_gyroAxis.y * angle * gain, -cap, cap);
-  gyro.roll  = THREE.MathUtils.clamp(_gyroAxis.z * angle * gain, -cap, cap);
+  gyro.yaw   = THREE.MathUtils.clamp(_gyroAxis.z * angle * gain, -cap, cap);
+  gyro.roll  = THREE.MathUtils.clamp(_gyroAxis.y * angle * gain, -cap, cap);
 }
 
 /* ---------- Quest controllers ---------- */

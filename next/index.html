@@ -145,7 +145,7 @@
   #dragHint {
     position:absolute; left:50%; bottom:calc(58px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
     transform:translateX(-50%); font-size:13px; font-weight:700; letter-spacing:.14em; color:rgba(191,233,247,.75);
-    text-shadow:0 1px 3px #000; white-space:nowrap;
+    text-shadow:0 1px 3px #000; max-width:52vw; text-align:center;
   }
 
   #err {
@@ -1215,15 +1215,8 @@ function bindSteerBtn(id) {
     gyro.held++;
     if (typeof DeviceOrientationEvent !== 'undefined' &&
         typeof DeviceOrientationEvent.requestPermission === 'function') {
-      gyroStatus('GYRO: ASKING PERMISSION…');
-      DeviceOrientationEvent.requestPermission().then(function (r) {
-        gyroStatus('GYRO PERMISSION: ' + r.toUpperCase());
-        if (r === 'granted') gyroListen();
-      }).catch(function (err) {
-        gyroStatus('GYRO PERMISSION ERROR: ' + (err && err.message || err));
-      });
+      if (!gyro.permitted) gyroStatus('TAP STEER ONCE TO ALLOW MOTION');
     } else if (typeof DeviceOrientationEvent !== 'undefined') {
-      gyroStatus('GYRO: LISTENING (NO PROMPT NEEDED)');
       gyroListen();
     } else {
       gyroStatus('GYRO: NOT AVAILABLE IN THIS BROWSER');
@@ -1244,6 +1237,26 @@ function bindSteerBtn(id) {
 }
 bindSteerBtn('steerLBtn');
 bindSteerBtn('steerRBtn');
+/* iOS only honours the motion-permission prompt from a click (tap
+   release), not from touchstart — so the first tap on STEER asks,
+   and holding works from then on. */
+['steerLBtn', 'steerRBtn'].forEach(function (id) {
+  document.getElementById(id).addEventListener('click', function () {
+    if (typeof DeviceOrientationEvent === 'undefined' ||
+        typeof DeviceOrientationEvent.requestPermission !== 'function' ||
+        gyro.permitted) return;
+    DeviceOrientationEvent.requestPermission().then(function (r) {
+      if (r === 'granted') {
+        gyro.permitted = true; gyroListen();
+        gyroStatus('GYRO ALLOWED — HOLD STEER + TILT');
+      } else {
+        gyroStatus('GYRO PERMISSION DENIED');
+      }
+    }).catch(function (err) {
+      gyroStatus('GYRO ERROR: ' + (err && err.message || err));
+    });
+  });
+});
 /* Called each sim step while held: relative rotation from the captured
    neutral, as an axis-angle in the phone's press-time axes, mapped to
    rate command. Phone axes at press: x right, y up the screen, z out

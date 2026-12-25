@@ -13,7 +13,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'asteroids-next-v3-2026-12-24';
+var CACHE_VERSION = 'asteroids-next-v4-2026-12-24';
 var PRECACHE = [
   './index.html',
   './manifest.webmanifest',
